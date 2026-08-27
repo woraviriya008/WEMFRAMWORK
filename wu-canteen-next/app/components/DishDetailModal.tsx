@@ -11,6 +11,11 @@ export default function DishDetailModal({
 }) {
   return (
     <Modal title={dish.name} onClose={onClose} maxWidth="max-w-lg">
+      {!dish.is_active && (
+        <div className="mb-4 rounded-lg bg-gray-100 px-3 py-2 text-sm text-gray-600">
+          This dish is currently hidden from the public menu.
+        </div>
+      )}
       {dish.image_url ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img

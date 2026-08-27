@@ -6,7 +6,7 @@ export async function GET() {
   const { data, error } = await supabase
     .from("dishes")
     .select(
-      "id, name, price, categories ( name ), image_url, spice_level, sugar_level, calories, chefs ( name ), dish_ingredients ( ingredient ), dish_allergens ( allergen )",
+      "id, name, price, categories ( name ), image_url, spice_level, sugar_level,is_active, calories, chefs ( name ), dish_ingredients ( ingredient ), dish_allergens ( allergen )",
     )
     .order("name", { ascending: true });
   if (error) {

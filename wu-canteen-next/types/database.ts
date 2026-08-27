@@ -25,6 +25,7 @@ export type Dish = {
   spice_level: number | null;
   sugar_level: number | null;
   sort_order: number;
+  is_active?: boolean;
 };
 export type DishWithDetails = Dish & {
 dish_ingredients: DishIngredient[];

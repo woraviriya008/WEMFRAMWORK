@@ -1,10 +1,9 @@
-import Image from "next/image";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import {
   faClock,
   faLeaf,
   faTag,
-} from "@/node_modules/@fortawesome/free-solid-svg-icons/index";
+} from "@fortawesome/free-solid-svg-icons";
 export default function HomePage() {
   return (
     <>

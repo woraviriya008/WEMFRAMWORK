@@ -1,8 +1,12 @@
 "use client";
+
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useStaffProfile } from "@/lib/useStaffProfile";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faUserLock } from "@fortawesome/free-solid-svg-icons";
 import DishDetailModal from "@/components/DishDetailModal";
+import DishDialog from "@/components/DishDialog";
+import DeleteConfirmDialog from "@/components/DeleteConfirmDialog";
 
 export type DishRow = {
   id: string;
@@ -12,19 +16,23 @@ export type DishRow = {
   image_url: string | null;
   spice_level: number | null;
   sugar_level: number | null;
-  calories?: number | null;
+  dish_ingredients?: { ingredient: string }[] | null;
+  dish_allergens?: { allergen: string }[] | null;
   chefs?: { name: string } | null;
-  dish_ingredients?: { ingredient: string }[];
-  dish_allergens?: { allergen: string }[];
+  calories?: number | null;
+  is_active: boolean;
 };
 
 export default function DishTable({ refreshKey }: { refreshKey?: number }) {
   const { isAdmin } = useStaffProfile();
   const [dishes, setDishes] = useState<DishRow[]>([]);
-  const [selectedDish, setSelectedDish] = useState<DishRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [selectedDish, setSelectedDish] = useState<DishRow | null>(null);
+  const [editingDishId, setEditingDishId] = useState<string | null>(null);
+  const [removingDish, setRemovingDish] = useState<DishRow | null>(null);
+  const [reactivatingId, setReactivatingId] = useState<string | null>(null);
+  const [internalRefresh, setInternalRefresh] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,30 +42,27 @@ export default function DishTable({ refreshKey }: { refreshKey?: number }) {
       try {
         const res = await fetch("/api/dishes");
         const data = await res.json();
-        
+
         if (cancelled) return;
-        
+
         if (!res.ok) {
           setError(data.error ?? "Something went wrong.");
           setLoading(false);
           return;
         }
 
-        // --- แก้ไข: ตรวจสอบและดึง Array ออกมาให้ถูกต้องก่อนเซ็ตลง State ---
         let items: DishRow[] = [];
         if (Array.isArray(data)) {
-          items = data; // กรณี API ส่ง Array กลับมาตรงๆ
-        } else if (data && Array.isArray(data.data)) {
-          items = data.data; // กรณี API ห่อมาใน { data: [...] }
+          items = data;
         } else if (data && Array.isArray(data.dishes)) {
-          items = data.dishes; // กรณี API ห่อมาใน { dishes: [...] }
-        } else {
-          console.error("API response is not an array:", data);
+          items = data.dishes;
+        } else if (data && Array.isArray(data.data)) {
+          items = data.data;
         }
 
         setDishes(items);
         setLoading(false);
-      } catch (err) {
+      } catch {
         if (!cancelled) {
           setError("Failed to fetch dishes.");
           setLoading(false);
@@ -70,23 +75,46 @@ export default function DishTable({ refreshKey }: { refreshKey?: number }) {
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, [refreshKey, internalRefresh]);
 
-  async function handleDelete(id: string, name: string) {
-    if (!confirm(`Delete "${name}"? This can't be undone.`)) return;
-    
-    setDeletingId(id);
-    const res = await fetch(`/api/dishes/${id}`, { method: "DELETE" });
-    const data = await res.json();
-    
-    if (!res.ok) {
-      setError(data.error ?? "Something went wrong.");
-      setDeletingId(null);
-      return;
+  async function handleConfirmRemove() {
+    if (!removingDish) return;
+    try {
+      const res = await fetch(`/api/dishes/${removingDish.id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Something went wrong.");
+        setRemovingDish(null);
+        return;
+      }
+      setRemovingDish(null);
+      setInternalRefresh((k) => k + 1);
+    } catch {
+      setError("Failed to remove dish.");
+      setRemovingDish(null);
     }
-    
-    setDishes((prev) => prev.filter((d) => d.id !== id));
-    setDeletingId(null);
+  }
+
+  async function handleReactivate(dish: DishRow) {
+    setReactivatingId(dish.id);
+    try {
+      const res = await fetch(`/api/dishes/${dish.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_active: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? "Something went wrong.");
+        setReactivatingId(null);
+        return;
+      }
+      setReactivatingId(null);
+      setInternalRefresh((k) => k + 1);
+    } catch {
+      setError("Failed to reactivate dish.");
+      setReactivatingId(null);
+    }
   }
 
   if (loading) return <p className="text-gray-500">Loading dishes...</p>;
@@ -94,7 +122,7 @@ export default function DishTable({ refreshKey }: { refreshKey?: number }) {
 
   return (
     <>
-      <table className="w-full overflow-hidden rounded-lg bg-white shadow">
+      <table className="w-full overflow-hidden rounded-lg bg-white shadow sm:rounded-lg">
         <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
           <tr>
             <th className="px-4 py-3" />
@@ -102,26 +130,38 @@ export default function DishTable({ refreshKey }: { refreshKey?: number }) {
             <th className="px-4 py-3">Category</th>
             <th className="px-4 py-3">Price</th>
             <th className="px-4 py-3">Spice / Sugar</th>
-            <th className="px-4 py-3" />
+            <th className="px-4 py-3 text-center">Actions</th>
           </tr>
         </thead>
-        <tbody>
-          {/* แก้ไข: เช็คซ้ำอีกรอบว่า dishes เป็น Array แน่ๆ ก่อนจะสั่ง map */}
-          {Array.isArray(dishes) && dishes.map((dish) => (
+        <tbody className="divide-y divide-gray-100 text-sm text-gray-700">
+          {dishes.map((dish) => (
             <tr
               key={dish.id}
               onClick={() => setSelectedDish(dish)}
-              className="cursor-pointer border-t border-gray-100 transition-colors hover:bg-gray-50"
+              className={`cursor-pointer border-t border-gray-100 hover:bg-gray-50 ${
+                !dish.is_active ? "opacity-50" : ""
+              }`}
             >
               <td className="px-4 py-3">
                 {dish.image_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={dish.image_url} alt={dish.name} className="h-10 w-10 rounded object-cover" />
+                  <img
+                    src={dish.image_url}
+                    alt={dish.name}
+                    className="h-10 w-10 rounded object-cover"
+                  />
                 ) : (
                   <div className="h-10 w-10 rounded bg-gray-100" />
                 )}
               </td>
-              <td className="px-4 py-3 font-medium text-gray-900">{dish.name}</td>
+              <td className="px-4 py-3 font-medium text-gray-900">
+                {dish.name}
+                {!dish.is_active && (
+                  <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-500">
+                    Inactive
+                  </span>
+                )}
+              </td>
               <td className="px-4 py-3 text-gray-500">{dish.categories?.name}</td>
               <td className="px-4 py-3">฿{dish.price}</td>
               <td className="px-4 py-3 text-gray-500">
@@ -129,28 +169,44 @@ export default function DishTable({ refreshKey }: { refreshKey?: number }) {
                 {!!dish.sugar_level && "🍬".repeat(dish.sugar_level)}
                 {!dish.spice_level && !dish.sugar_level && "—"}
               </td>
-              <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+              <td
+                className="px-4 py-3 text-center"
+                onClick={(e) => e.stopPropagation()}
+              >
                 {isAdmin ? (
                   <>
-                    <Link href={`/admin/${dish.id}/edit`} className="mr-4 text-sm text-purple-600 hover:text-purple-700">
-                      Edit
-                    </Link>
                     <button
-                      onClick={() => handleDelete(dish.id, dish.name)}
-                      disabled={deletingId === dish.id}
-                      className="text-sm text-red-600 hover:text-red-700 disabled:opacity-50"
+                      onClick={() => setEditingDishId(dish.id)}
+                      className="mr-4 text-sm text-purple-600 hover:text-purple-700"
                     >
-                      {deletingId === dish.id ? "Deleting..." : "Delete"}
+                      Edit
                     </button>
+                    {dish.is_active ? (
+                      <button
+                        onClick={() => setRemovingDish(dish)}
+                        className="text-sm text-red-600 hover:text-red-700"
+                      >
+                        Remove
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => handleReactivate(dish)}
+                        disabled={reactivatingId === dish.id}
+                        className="text-sm text-green-600 hover:text-green-700 disabled:opacity-50"
+                      >
+                        {reactivatingId === dish.id ? "Restoring..." : "Reactivate"}
+                      </button>
+                    )}
                   </>
                 ) : (
-                  <span className="text-xs text-gray-400">Admin only</span>
+                  <span className="text-xs text-gray-400">
+                    <FontAwesomeIcon icon={faUserLock} />
+                  </span>
                 )}
               </td>
             </tr>
           ))}
-          {/* แจ้งเตือนผู้ใช้หากไม่มีข้อมูล */}
-          {(!dishes || dishes.length === 0) && (
+          {dishes.length === 0 && (
             <tr>
               <td colSpan={6} className="px-4 py-8 text-center text-sm text-gray-500">
                 No dishes found.
@@ -164,6 +220,22 @@ export default function DishTable({ refreshKey }: { refreshKey?: number }) {
         <DishDetailModal
           dish={selectedDish}
           onClose={() => setSelectedDish(null)}
+        />
+      )}
+
+      {editingDishId && (
+        <DishDialog
+          dishId={editingDishId}
+          onClose={() => setEditingDishId(null)}
+          onSaved={() => setInternalRefresh((k) => k + 1)}
+        />
+      )}
+
+      {removingDish && (
+        <DeleteConfirmDialog
+          dishName={removingDish.name}
+          onClose={() => setRemovingDish(null)}
+          onConfirm={handleConfirmRemove}
         />
       )}
     </>

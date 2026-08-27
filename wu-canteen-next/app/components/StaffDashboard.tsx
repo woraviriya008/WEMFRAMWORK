@@ -31,14 +31,14 @@ export default function StaffDashboard() {
       <DishTable refreshKey={refreshKey} />
       {showCategoryDialog && (
         <CategoryDialog
-          onClose={() => setShowCategoryDialog(false)}
+         onClose={() => setShowCategoryDialog(false)}
           onCreated={handleCreated}
         />
       )}
       {showDishDialog && (
         <DishDialog
           onClose={() => setShowDishDialog(false)}
-          onCreated={handleCreated}
+          onSaved={handleCreated}
         />
       )}
     </div>
