@@ -3,7 +3,11 @@
 import { useEffect, useState } from "react";
 import { useStaffProfile } from "@/lib/useStaffProfile";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faUserLock } from "@fortawesome/free-solid-svg-icons";
+import {
+  faUserLock,
+  faPenToSquare,
+  faTrash,
+} from "@fortawesome/free-solid-svg-icons";
 import DishDetailModal from "@/components/DishDetailModal";
 import DishDialog from "@/components/DishDialog";
 import DeleteConfirmDialog from "@/components/DeleteConfirmDialog";
@@ -80,7 +84,9 @@ export default function DishTable({ refreshKey }: { refreshKey?: number }) {
   async function handleConfirmRemove() {
     if (!removingDish) return;
     try {
-      const res = await fetch(`/api/dishes/${removingDish.id}`, { method: "DELETE" });
+      const res = await fetch(`/api/dishes/${removingDish.id}`, {
+        method: "DELETE",
+      });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? "Something went wrong.");
@@ -118,7 +124,8 @@ export default function DishTable({ refreshKey }: { refreshKey?: number }) {
   }
 
   if (loading) return <p className="text-gray-500">Loading dishes...</p>;
-  if (error) return <p className="rounded-lg bg-red-50 p-4 text-red-700">{error}</p>;
+  if (error)
+    return <p className="rounded-lg bg-red-50 p-4 text-red-700">{error}</p>;
 
   return (
     <>
@@ -162,7 +169,9 @@ export default function DishTable({ refreshKey }: { refreshKey?: number }) {
                   </span>
                 )}
               </td>
-              <td className="px-4 py-3 text-gray-500">{dish.categories?.name}</td>
+              <td className="px-4 py-3 text-gray-500">
+                {dish.categories?.name}
+              </td>
               <td className="px-4 py-3">฿{dish.price}</td>
               <td className="px-4 py-3 text-gray-500">
                 {!!dish.spice_level && "🌶️".repeat(dish.spice_level)}
@@ -177,16 +186,18 @@ export default function DishTable({ refreshKey }: { refreshKey?: number }) {
                   <>
                     <button
                       onClick={() => setEditingDishId(dish.id)}
-                      className="mr-4 text-sm text-purple-600 hover:text-purple-700"
+                      title="Edit"
+                      className="mr-4 text-purple-600 hover:text-purple-700"
                     >
-                      Edit
+                      <FontAwesomeIcon icon={faPenToSquare} />
                     </button>
                     {dish.is_active ? (
                       <button
                         onClick={() => setRemovingDish(dish)}
-                        className="text-sm text-red-600 hover:text-red-700"
+                        title="Remove"
+                        className="text-red-600 hover:text-red-700"
                       >
-                        Remove
+                        <FontAwesomeIcon icon={faTrash} />
                       </button>
                     ) : (
                       <button
@@ -194,7 +205,9 @@ export default function DishTable({ refreshKey }: { refreshKey?: number }) {
                         disabled={reactivatingId === dish.id}
                         className="text-sm text-green-600 hover:text-green-700 disabled:opacity-50"
                       >
-                        {reactivatingId === dish.id ? "Restoring..." : "Reactivate"}
+                        {reactivatingId === dish.id
+                          ? "Restoring..."
+                          : "Reactivate"}
                       </button>
                     )}
                   </>
@@ -208,7 +221,10 @@ export default function DishTable({ refreshKey }: { refreshKey?: number }) {
           ))}
           {dishes.length === 0 && (
             <tr>
-              <td colSpan={6} className="px-4 py-8 text-center text-sm text-gray-500">
+              <td
+                colSpan={6}
+                className="px-4 py-8 text-center text-sm text-gray-500"
+              >
                 No dishes found.
               </td>
             </tr>
